@@ -1,64 +1,33 @@
 import json
 import os
-from pathlib import Path
-from typing import Any, Dict, Optional, Union
-
-DEFAULT_CONFIG: Dict[str, Any] = {
-    "app_name": "PythonUtilsApp",
-    "debug": False,
-    "log_level": "INFO",
-    "timeout": 30,
-    "max_retries": 3,
-    "allowed_hosts": ["localhost", "127.0.0.1"],
-}
-
+from typing import Any, Dict
 
 class ConfigLoader:
-    """Loads configuration from JSON files and environment variables with default values."""
+    """Handles loading and merging of configuration files with defaults."""
 
-    def __init__(self, defaults: Optional[Dict[str, Any]] = None):
-        self._config: Dict[str, Any] = dict(defaults or DEFAULT_CONFIG)
+    def __init__(self, default_config: Dict[str, Any]):
+        self.config = default_config
 
-    def load_from_json(self, file_path: Union[str, Path]) -> Dict[str, Any]:
-        """Loads settings from a JSON file and updates the current configuration."""
-        path = Path(file_path)
-        if not path.is_file():
-            raise FileNotFoundError(f"Configuration file not found: {path}")
+    def load_from_file(self, filepath: str) -> None:
+        """Updates internal config with JSON file data if it exists."""
+        if not os.path.exists(filepath):
+            return
 
-        with open(path, "r", encoding="utf-8") as file:
-            data = json.load(file)
-            if not isinstance(data, dict):
-                raise ValueError("JSON configuration must contain a top-level dictionary.")
-            self._config.update(data)
-        return self._config
+        try:
+            with open(filepath, 'r') as f:
+                user_config = json.load(f)
+                self._deep_update(self.config, user_config)
+        except (json.JSONDecodeError, IOError):
+            pass
 
-    def load_from_env(self, prefix: str = "APP_") -> Dict[str, Any]:
-        """Overrides values using environment variables matching the given prefix."""
-        for key, current_val in list(self._config.items()):
-            env_key = f"{prefix}{key.upper()}"
-            if env_key in os.environ:
-                raw_val = os.environ[env_key]
-                self._config[key] = self._parse_env_value(raw_val, type(current_val))
-        return self._config
+    def _deep_update(self, base: Dict[str, Any], update: Dict[str, Any]) -> None:
+        """Recursively update nested dictionaries."""
+        for key, value in update.items():
+            if isinstance(value, dict) and key in base and isinstance(base[key], dict):
+                self._deep_update(base[key], value)
+            else:
+                base[key] = value
 
     def get(self, key: str, default: Any = None) -> Any:
-        """Retrieves a configuration value by key with optional default fallback."""
-        return self._config.get(key, default)
-
-    @property
-    def config(self) -> Dict[str, Any]:
-        """Returns a copy of the current configuration mapping."""
-        return dict(self._config)
-
-    @staticmethod
-    def _parse_env_value(value: str, target_type: type) -> Any:
-        """Helper to cast environment string values to matching data types."""
-        if target_type == bool:
-            return value.lower() in ("true", "1", "yes", "on")
-        if target_type == int:
-            return int(value)
-        if target_type == float:
-            return float(value)
-        if target_type == list:
-            return [item.strip() for item in value.split(",")]
-        return value
+        """Retrieve a configuration value by key."""
+        return self.config.get(key, default)
