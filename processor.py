@@ -1,31 +1,29 @@
-import logging
+import json
+from typing import Any, Dict, List, Optional
+from pathlib import Path
 
-# Configure basic logging for the processor
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+def load_json(file_path: str) -> Dict[str, Any]:
+    """Load and parse a JSON file safely."""
+    path = Path(file_path)
+    if not path.exists():
+        return {}
+    with path.open('r', encoding='utf-8') as f:
+        return json.load(f)
 
-def validate_input(data):
-    """Ensures input is a non-empty dictionary with string values."""
-    if not isinstance(data, dict):
-        raise ValueError("Input must be a dictionary")
-    if not data:
-        raise ValueError("Input dictionary cannot be empty")
-    for key, value in data.items():
-        if not isinstance(key, str) or not isinstance(value, str):
-            raise TypeError(f"Invalid type for key '{key}': values must be strings")
-    return True
+def chunk_list(data: List[Any], size: int) -> List[List[Any]]:
+    """Split a list into smaller chunks of fixed size."""
+    if size <= 0:
+        raise ValueError("Chunk size must be greater than zero.")
+    return [data[i:i + size] for i in range(0, len(data), size)]
 
-def process_data_stream(stream):
-    """Main processing loop with input validation."""
-    for entry in stream:
-        try:
-            if validate_input(entry):
-                logger.info(f"Processing: {entry}")
-                # Execute core business logic here
-        except (ValueError, TypeError) as e:
-            logger.error(f"Validation failed: {e}")
-            continue
+def sanitize_dict(data: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
+    """Filter dictionary to include only specified keys."""
+    return {k: v for k, v in data.items() if k in keys}
 
-if __name__ == "__main__":
-    sample_stream = [{"task": "clean"}, {"invalid": 123}, {}, "not a dict"]
-    process_data_stream(sample_stream)
+def format_byte_size(size_bytes: int) -> str:
+    """Convert byte integer to human-readable string."""
+    for unit in ['B', 'KB', 'MB', 'GB']:
+        if size_bytes < 1024.0:
+            return f"{size_bytes:.2f} {unit}"
+        size_bytes /= 1024.0
+    return f"{size_bytes:.2f} TB"
