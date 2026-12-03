@@ -1,33 +1,35 @@
-from typing import Any, Dict, List, Optional
+import logging
+from typing import Any, Callable, Optional
 
-class DataHandler:
-    """Handles transformation and validation of data payloads."""
+logger = logging.getLogger(__name__)
 
-    def __init__(self, settings: Optional[Dict[str, Any]] = None) -> None:
-        self.settings: Dict[str, Any] = settings or {}
+class OperationHandler:
+    """Handles execution of callable tasks with robust error recovery."""
+    
+    def __init__(self, retries: int = 3):
+        self.retries = retries
 
-    def process_batch(self, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """
-        Process a list of data dictionaries and return sanitized versions.
-        
-        Args:
-            items: List of raw data dictionaries.
-            
-        Returns:
-            List of processed data dictionaries.
-        """
-        results: List[Dict[str, Any]] = []
-        for item in items:
-            if self._is_valid(item):
-                results.append(self._sanitize(item))
-        return results
+    def execute(self, func: Callable, *args: Any, **kwargs: Any) -> Optional[Any]:
+        """Executes function with basic retry and exception handling logic."""
+        attempts = 0
+        while attempts <= self.retries:
+            try:
+                return func(*args, **kwargs)
+            except ValueError as ve:
+                logger.error(f"Invalid input data: {ve}")
+                break
+            except ConnectionError as ce:
+                attempts += 1
+                logger.warning(f"Connection failed, attempt {attempts}/{self.retries}: {ce}")
+                if attempts > self.retries:
+                    logger.critical("Max retries exceeded")
+                    break
+            except Exception as e:
+                logger.error(f"Unexpected system failure: {e}")
+                break
+        return None
 
-    def _is_valid(self, item: Dict[str, Any]) -> bool:
-        """Verify that the item contains required schema keys."""
-        return "id" in item and "payload" in item
-
-    def _sanitize(self, item: Dict[str, Any]) -> Dict[str, Any]:
-        """Remove sensitive fields from the data dictionary."""
-        sanitized = item.copy()
-        sanitized.pop("secret", None)
-        return sanitized
+def safe_execute(func: Callable, *args, **kwargs) -> Any:
+    """Wrapper for functional error handling approach."""
+    handler = OperationHandler()
+    return handler.execute(func, *args, **kwargs)
