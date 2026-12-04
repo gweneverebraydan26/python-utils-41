@@ -1,30 +1,34 @@
-import json
-from typing import Any, Dict, Optional
+import functools
+import time
+import logging
+from typing import Callable, Any, Dict
 
-def deep_update(source: Dict[Any, Any], overrides: Dict[Any, Any]) -> Dict[Any, Any]:
-    """Recursively update a dictionary."""
-    for key, value in overrides.items():
-        if isinstance(value, dict) and value:
-            returned = deep_update(source.get(key, {}), value)
-            source[key] = returned
-        else:
-            source[key] = overrides[key]
-    return source
+# Configure basic logging for performance monitoring
+logger = logging.getLogger('python-utils-41')
 
-def safe_json_load(data: str, default: Optional[Dict] = None) -> Dict[Any, Any]:
-    """Parse json string with fallback default."""
-    try:
-        return json.loads(data)
-    except (json.JSONDecodeError, TypeError):
-        return default if default is not None else {}
+_memoization_cache: Dict[tuple, Any] = {}
 
-def flatten_dict(d: Dict, parent_key: str = '', sep: str = '_') -> Dict[str, Any]:
-    """Flatten nested dictionary structure."""
-    items = []
-    for k, v in d.items():
-        new_key = f"{parent_key}{sep}{k}" if parent_key else k
-        if isinstance(v, dict):
-            items.extend(flatten_dict(v, new_key, sep=sep).items())
-        else:
-            items.append((new_key, v))
-    return dict(items)
+def memoize_performance(func: Callable) -> Callable:
+    """Decorator to cache function results to reduce redundant computation."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs) -> Any:
+        key = (func.__name__, args, frozenset(kwargs.items()))
+        if key not in _memoization_cache:
+            _memoization_cache[key] = func(*args, **kwargs)
+        return _memoization_cache[key]
+    return wrapper
+
+def time_execution(func: Callable) -> Callable:
+    """Decorator to log execution time of resource-intensive processes."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs) -> Any:
+        start_time = time.perf_counter()
+        result = func(*args, **kwargs)
+        duration = time.perf_counter() - start_time
+        logger.debug(f"Function '{func.__name__}' execution time: {duration:.4f}s")
+        return result
+    return wrapper
+
+def clear_cache() -> None:
+    """Manual garbage collection of memoization cache entries."""
+    _memoization_cache.clear()
