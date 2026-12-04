@@ -1,31 +1,46 @@
+import json
 import os
 from typing import Any, Dict, Optional
 
-class ConfigManager:
-    """Handles application configuration loading and access."""
 
-    def __init__(self, defaults: Optional[Dict[str, Any]] = None) -> None:
-        self._config: Dict[str, Any] = defaults or {}
+class ConfigLoader:
+    """Loads configuration from JSON files with fallback to defaults and env overrides."""
 
-    def get(self, key: str, default: Any = None) -> Any:
-        """Retrieve a configuration value by key."""
-        return self._config.get(key, default)
+    def __init__(self, defaults: Optional[Dict[str, Any]] = None):
+        self.defaults = defaults or {}
+        self.config: Dict[str, Any] = self.defaults.copy()
 
-    def load_from_env(self, prefix: str = "APP_") -> None:
-        """Load environment variables starting with prefix into config."""
-        for key, value in os.environ.items():
-            if key.startswith(prefix):
-                clean_key = key[len(prefix):].lower()
-                self._config[clean_key] = value
+    def load_file(self, filepath: str) -> Dict[str, Any]:
+        """Load configuration settings from a JSON file, merging with defaults."""
+        merged = self.defaults.copy()
+        if os.path.exists(filepath):
+            with open(filepath, "r", encoding="utf-8") as f:
+                file_config = json.load(f)
+                merged.update(file_config)
+        self.config = merged
+        return self.config
 
-    def update(self, new_settings: Dict[str, Any]) -> None:
-        """Merge new settings into the current configuration."""
-        self._config.update(new_settings)
+    def load_with_env(self, filepath: Optional[str] = None, env_prefix: str = "APP_") -> Dict[str, Any]:
+        """Load configuration and apply environment variable overrides."""
+        if filepath:
+            self.load_file(filepath)
+        else:
+            self.config = self.defaults.copy()
 
-    @property
-    def all(self) -> Dict[str, Any]:
-        """Return a copy of the current configuration dictionary."""
-        return self._config.copy()
+        for key in list(self.config.keys()):
+            env_key = f"{env_prefix}{key.upper()}"
+            if env_key in os.environ:
+                raw_val = os.environ[env_key]
+                current_type = type(self.config[key])
+                if current_type == bool:
+                    self.config[key] = raw_val.lower() in ("true", "1", "yes")
+                elif current_type in (int, float):
+                    self.config[key] = current_type(raw_val)
+                else:
+                    self.config[key] = raw_val
 
-# Global instance for shared access
-settings = ConfigManager()
+        return self.config
+
+    def get(self, key: str, fallback: Any = None) -> Any:
+        """Retrieve a configuration value by key with optional fallback."""
+        return self.config.get(key, fallback)
