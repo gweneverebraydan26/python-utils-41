@@ -3,9 +3,7 @@ import os
 from typing import Any, Dict
 
 def load_config(filepath: str, defaults: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Loads configuration from a JSON file, merging with provided defaults.
-    """
+    """Load configuration from JSON file with fallback defaults."""
     config = defaults.copy()
 
     if not os.path.exists(filepath):
@@ -13,21 +11,28 @@ def load_config(filepath: str, defaults: Dict[str, Any]) -> Dict[str, Any]:
 
     try:
         with open(filepath, 'r') as f:
-            data = json.load(f)
-            if isinstance(data, dict):
-                config.update(data)
+            user_config = json.load(f)
+            if isinstance(user_config, dict):
+                config.update(user_config)
     except (json.JSONDecodeError, IOError):
         pass
 
     return config
 
-if __name__ == '__main__':
-    # Example usage for python-utils-41
-    default_settings = {
-        'host': 'localhost',
-        'port': 8080,
-        'debug': False
-    }
+def get_env_var(key: str, default: Any) -> Any:
+    """Fetch environment variable with type-safe default."""
+    val = os.getenv(key)
+    if val is None:
+        return default
     
-    current_config = load_config('settings.json', default_settings)
-    print(f"Loaded configuration: {current_config}")
+    # Attempt to cast string env var to match default type
+    try:
+        return type(default)(val)
+    except (ValueError, TypeError):
+        return val
+
+if __name__ == "__main__":
+    # Example usage for configuration module
+    defaults = {"host": "localhost", "port": 8080, "debug": False}
+    settings = load_config("config.json", defaults)
+    print(f"Active configuration: {settings}")
