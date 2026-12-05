@@ -1,42 +1,36 @@
-from typing import Any, Dict, List, Optional
+import functools
+import time
+from typing import Callable, Any, Dict
 
-def flatten_dict(d: Dict[str, Any], parent_key: str = '', sep: str = '_') -> Dict[str, Any]:
-    """
-    Flattens a nested dictionary into a single-level dictionary.
+_memoization_cache: Dict[tuple, Any] = {}
 
-    Args:
-        d: The dictionary to flatten.
-        parent_key: The base string for keys.
-        sep: The separator to use between keys.
+def memoize_with_expiry(ttl_seconds: int = 300) -> Callable:
+    """Decorator for caching results with TTL expiration."""
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs) -> Any:
+            key = (func.__name__, args, frozenset(kwargs.items()))
+            now = time.time()
+            
+            if key in _memoization_cache:
+                result, timestamp = _memoization_cache[key]
+                if now - timestamp < ttl_seconds:
+                    return result
+            
+            result = func(*args, **kwargs)
+            _memoization_cache[key] = (result, now)
+            return result
+        return wrapper
+    return decorator
 
-    Returns:
-        A flattened dictionary with joined keys.
-    """
-    items: List[tuple] = []
-    for k, v in d.items():
-        new_key = f"{parent_key}{sep}{k}" if parent_key else k
-        if isinstance(v, dict):
-            items.extend(flatten_dict(v, new_key, sep=sep).items())
-        else:
-            items.append((new_key, v))
-    return dict(items)
+def batch_process(items: list, batch_size: int = 100):
+    """Generator to yield chunks for memory efficiency."""
+    for i in range(0, len(items), batch_size):
+        yield items[i:i + batch_size]
 
-def get_nested(data: Dict[str, Any], keys: List[str], default: Any = None) -> Any:
-    """
-    Retrieves a value from a nested dictionary using a list of keys.
-
-    Args:
-        data: The dictionary to traverse.
-        keys: A list of keys defining the path.
-        default: Value to return if the path does not exist.
-
-    Returns:
-        The value at the end of the path or the default value.
-    """
-    current = data
-    for key in keys:
-        if isinstance(current, dict) and key in current:
-            current = current[key]
-        else:
-            return default
-    return current
+def fast_flatten(nested_list: list) -> list:
+    """High-performance list flattening using extend."""
+    flat = []
+    for sublist in nested_list:
+        flat.extend(sublist)
+    return flat
